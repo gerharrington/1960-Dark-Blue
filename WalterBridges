@@ -1167,7 +1167,18 @@ style.textContent+=`
 const original = e.questions_json.slice();
 const answers = new Map(e.answers_json.map(x=>[x.pk,x]));
 const source = new Map(e.answers_json.map(x=>[x.pk,x.fields.question]));
-function use(n,pk) { e.questions_json[n-1]=alternatives[pk] || original.find(q=>q.pk===pk); }
+// Branch by stable question IDs so bonus events never displace the next question.
+function replaceQuestion(anchor,pk) {
+  const index=e.questions_json.findIndex(q=>q.pk===anchor);
+  if(index>=0)e.questions_json[index]=alternatives[pk];
+}
+function insertBefore(anchor,pk) {
+  const questions=e.questions_json;
+  const index=questions.findIndex(q=>q.pk===anchor);
+  if(index<0 || questions.some(q=>q.pk===pk))return;
+  questions.splice(index,0,alternatives[pk]);
+  params.question_count=questions.length;
+}
 // Move only the active success or failure response into the current question.
 function selectPair(q,fail,win,ok) {
   answers.get(fail).fields.question = ok ? source.get(win) : q;
@@ -1190,7 +1201,7 @@ function mate(pk) {
   const row=candidate(pk), f=row.fields;
   Object.assign(e,{running_mate_id:pk,running_mate_last_name:f.last_name,running_mate_image_url:f.image_url,
     selected_running_mate:row,running_mate_state_id:pk===111?311:303});
-  use(22,pk===112?13458:484);
+  if(pk===112)replaceQuestion(484,13458);
   sign(pk===112?'RnBkGl5.jpeg':'J5dhmiQ.jpeg');
 }
 function president(first,last,url,state, color) {
@@ -1210,18 +1221,31 @@ function refresh22() {
   const strings=[[original[21].fields.description,alternatives[13458].fields.description],
     ...pairs.map(pair=>pair.map(pk=>answers.get(pk).fields.description))];
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-  let node;
-  while ((node=walker.nextNode())) {
-    for(const [before,after] of strings)
-      if(node.data.includes(before)) node.data=node.data.replace(before,()=>after);
+  // Match across inline markup without replacing controls or event handlers.
+  const nodes=[];
+  for(let node=walker.nextNode();node;node=walker.nextNode())nodes.push(node);
+  for(const [before,after] of strings){
+    const start=nodes.map(n=>n.data).join('').indexOf(before);
+    if(start<0)continue;
+    const end=start+before.length;
+    let offset=0;
+    for(const node of nodes){
+      const text=node.data, next=offset+text.length;
+      if(offset<end && next>start){
+        node.data=(offset<=start?text.slice(0,start-offset)+after:'')+
+          (next>end?text.slice(end-offset):'');
+      }
+      offset=next;
+      if(offset>=end)break;
+    }
   }
   for(const [before,after] of pairs)
     root.querySelectorAll('input[value="'+before+'"]').forEach(input=>input.value=String(after));
 }
 // Let TCT finish the convention feedback and render the next question first.
 function chooseMate() {
-  if (picked || window.dbVpWatch || params.question_count!==30 ||
-      ![13624,13625,13626,13627].includes(Number(e.player_answers[20]))) return;
+  if (picked || window.dbVpWatch || !e.questions_json.some(q=>q.pk===491) ||
+      ![13624,13625,13626,13627].includes(Number(e.player_answers[e.player_answers.length-1]))) return;
   const allowed=e.player_answers.some(a=>Number(a)===13617)?[112]:[111,112];
   const screen=document.createElement('div');
   screen.id='inner_window_4';
@@ -1285,10 +1309,9 @@ function chooseMate() {
   observer.observe(document.body,{childList:true,subtree:true});
   mount();
 }
-function defeat(n,lodge) {
-  use(n,lodge?33530:33517);
-  params.question_count=n;
-  e.questions_json.length=n;
+function defeat(lodge) {
+  e.questions_json.splice(processed,e.questions_json.length-processed,alternatives[lodge?33530:33517]);
+  params.question_count=e.questions_json.length;
   const name=lodge?'Lodge':'Goldwater';
   president(lodge?'Henry Cabot':'Barry',name,lodge?candidate(112).fields.image_url:
     "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 250"><rect width="210" height="250" fill="#633333"/><text x="105" y="140" text-anchor="middle" font-size="64" fill="white">BG</text></svg>'),lodge?'Massachusetts':'Arizona',lodge?'#E81B23':'#A52A2A');
@@ -1310,25 +1333,25 @@ window.cyoAdventure = function cyoAdventure() {
     president('Francis','Walter','https://i.imgur.com/ou55hMg.jpeg','Pennsylvania','#660000');
     mate(111);
   }
-  if (ans===13538) use(15,474);
-  if (ans===13546) use(27,15244);
-  if (ans===13547) use(27,13454);
-  if (ans===13601) return defeat(20,true);
+  if (ans===13538) insertBefore(472,474);
+  if (ans===13546) insertBefore(13457,15244);
+  else if (ans===13547) insertBefore(13457,13454);
+  if (ans===13601) return defeat(true);
   if (ans===13599 || ans===13600) {
     liberal=ans===13600;
     if (liberal) {
       selectPair(478,13615,2001,e.condis>5);
       selectPair(478,13616,300,e.condis>7);
     } else {
-      use(20,305);
+      replaceQuestion(478,305);
       selectPair(305,3000,4000,e.condis<5);
       selectPair(305,3001,4001,e.condis<7);
     }
   }
-  if ([3000,3001,13615,13616].includes(ans)) return defeat(21,ans<4000);
+  if ([3000,3001,13615,13616].includes(ans)) return defeat(ans<4000);
   if ([13624,13625,13626,13627].includes(ans)) chooseMate();
   if ([13700,13703,13706].includes(ans) && e.condis>15) {
-    use(29,33417);
+    insertBefore(33493,33417);
     selectPair(33417,33484,2983,e.running_mate_id===112);
   }
 };
