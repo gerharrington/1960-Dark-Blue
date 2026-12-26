@@ -1066,17 +1066,18 @@ const changes = {"13327":1,"13329":2,"13343":1,"13344":2,"13355":1,"13768":1,"13
 const css = "\n#campaign_sign {\nbackground-image: var(--db-sign, none);\nbackground-size: cover;\nborder-color: #c9c9c9;\nborder-width: .01em;\nmargin: 0 auto;\nbackground-position: center;\nwidth: 100%;\nheight: 104px;\nmargin-left: -0.07em;\n}\n#campaign_sign p {\ncolor: rgb(0 0 0 / 0%);\n}\n.inner_window_sign_display {\nmargin: 0;\nmargin-right: 0px;\nmargin-left: 0px;\nheight: 25%;\nposition: relative;\nwidth: 35%;\nheight: 28%;\nbackground-color: #F8F8F8;\nmargin-left: auto;\nmargin-right: auto;\nborder-style: double;\nborder-color: #C9C9C9;\n}\n#state_info {\nmargin: 5% 0 0;\nheight: 120%;\nbackground-color: #F8F8F8;\nborder-style: double;\nborder-color: #C9C9C9;\n}\n.inner_window_question {\nbackground-color: #F8F8F8;\nmargin: 0;\npadding-top: .3em;\nborder-style: double;\nborder-color: #C9C9C9;\ntext-align: center;\nheight: 55%;\nposition: relative;\nclear: both;\n}\n"; const id = name => document.getElementById(name);
 window.dbStartObserver?.disconnect();
 id('db-game')?.remove();
-id('db-vp')?.remove();
+window.dbVpWatch?.disconnect();
+window.dbVpWatch=null;
+id('game_window')?.classList?.remove('db-choosing-mate');
+document.querySelector?.('#inner_window_4.db-convention')?.remove();
 const style = document.createElement('style');
 style.id = 'db-game';
 style.textContent = css + `
 #game_window { background-color:#633333 }
 .inner_window_question { overflow:auto }
-#db-vp { color:#242424; background:#faf8f2; width:min(670px,85vw); max-height:80vh; padding:22px; border:4px double #633333 }
-#db-vp::backdrop { background:#0009 }
-#db-vp img { float:left; width:30%; margin:0 18px 10px 0 }
-#db-vp section { line-height:1.35; overflow:auto; max-height:53vh; margin:12px 0 }
-#db-vp button, #db-vp select { font:inherit; padding:5px 10px }`;
+#game_window.db-choosing-mate > :not(.game_header):not(.db-convention) { display:none!important }
+#inner_window_4.db-convention #running_mate_summary { overflow-y:auto }
+`;
 document.head.appendChild(style);
 const candidate = pk => e.candidate_json.find(row=>row.pk===pk);
 const ticket = candidate(106).fields;
@@ -1201,9 +1202,9 @@ president('Joe','McCarthy','https://i.imgur.com/eJWMHST.png','Wisconsin','#66000
 Object.assign(e,{running_mate_last_name:'Walter',running_mate_image_url:'https://i.imgur.com/ou55hMg.jpeg',running_mate_state_id:320,running_mate_id:111,selected_running_mate:openingWalter});
 sign('MzBippC.jpeg');
 let liberal=false, processed=0, picked=false;
-// A host may already have rendered Q22 underneath the dialog.
+// A host may already have rendered Q22 before the convention selection.
 function refresh22() {
-  const root=id('game_window');
+  const root=id('game_window')?.querySelector('.inner_window_question');
   if (!root) return;
   const pairs=[[13637,201],[13638,202],[13639,203]];
   const strings=[[original[21].fields.description,alternatives[13458].fields.description],
@@ -1217,34 +1218,72 @@ function refresh22() {
   for(const [before,after] of pairs)
     root.querySelectorAll('input[value="'+before+'"]').forEach(input=>input.value=String(after));
 }
+// Let TCT finish the convention feedback and render the next question first.
 function chooseMate() {
-  if (picked || id('db-vp')) return;
-  const dialog=document.createElement('dialog');
-  dialog.id='db-vp';
-  dialog.innerHTML='<h3>Choose your running mate</h3><select aria-label="Running mate"></select><section></section><button type="button">Continue</button>';
-  const select=dialog.querySelector('select'), section=dialog.querySelector('section');
-  const promisedLodge = e.player_answers.some(answer => Number(answer) === 13617);
-  for (const pk of promisedLodge ? [112] : [111,112]) {
+  if (picked || window.dbVpWatch || params.question_count!==30 ||
+      ![13624,13625,13626,13627].includes(Number(e.player_answers[20]))) return;
+  const allowed=e.player_answers.some(a=>Number(a)===13617)?[112]:[111,112];
+  const screen=document.createElement('div');
+  screen.id='inner_window_4';
+  screen.className='inner_window_w_desc db-convention';
+  screen.innerHTML=`
+    <div id="running_mate_form">
+      <form name="running mate">
+        <p></p><h3><label for="running_mate_id">Please select your running mate:</label></h3>
+        <select name="running_mate_id" id="running_mate_id"></select><p></p>
+      </form>
+    </div>
+    <div class="person_description_window" id="running_mate_description_window">
+      <div class="person_image" id="running_mate_image"><img width="210" height="250" alt=""></div>
+      <div class="person_summary" id="running_mate_summary"></div>
+    </div>
+    <p><button type="button" class="person_button" id="running_mate_id_button">Continue</button></p>`;
+  const select=screen.querySelector('select'), pic=screen.querySelector('img');
+  const summary=screen.querySelector('#running_mate_summary');
+  for(const pk of allowed){
     const f=candidate(pk).fields;
     select.add(new Option(f.first_name+' '+f.last_name,pk));
   }
   select.onchange=()=>{
     const f=candidate(+select.value).fields;
     const bio=liberal ? f.description_as_running_mate : f.description_as_running_mate.replace(" It is also because of his endorsement that you were nominated.","");
-    section.innerHTML='<img alt="" src="'+f.image_url+'"><strong>'+f.party+' · '+f.state+'</strong>'+bio;
-    section.scrollTop=0;
+    pic.src=f.image_url;
+    pic.alt=f.first_name+' '+f.last_name;
+    summary.innerHTML='<ul><li>Name: '+pic.alt+'</li><li>Party: '+f.party+'</li><li>Home State: '+f.state+'</li></ul>'+bio;
+    summary.scrollTop=0;
   };
   select.onchange();
-  dialog.oncancel=event=>event.preventDefault();
-  dialog.querySelector('button').onclick=()=>{
+  function cleanup(){
+    observer.disconnect();
+    window.dbVpWatch=null;
+    screen.remove();
+    id('game_window')?.classList.remove('db-choosing-mate');
+  }
+  function mount(){
+    const root=id('game_window');
+    if (picked || window.campaignTrail_temp!==e || id('db-game')!==style) return cleanup();
+    if(!root || root.contains(screen))return;
+    const q=root.querySelector('.inner_window_question');
+    if(!q || !(q.querySelector('input[value="13637"],input[value="13638"],input[value="13639"]') ||
+      q.textContent.includes(original[21].fields.description.slice(0,45))))return;
+    root.classList.add('db-choosing-mate');
+    root.appendChild(screen);
+    select.focus?.({preventScroll:true});
+  }
+  const observer=window.dbVpWatch=new MutationObserver(mount);
+  function confirmVP(event){
+    event?.preventDefault();
+    event?.stopPropagation();
+    if(picked || !allowed.includes(+select.value))return;
     picked=true;
-    mate(promisedLodge ? 112 : +select.value);
-    if (e.running_mate_id===112) refresh22();
-    dialog.close();
-    dialog.remove();
-  };
-  document.body.appendChild(dialog);
-  dialog.showModal();
+    mate(+select.value);
+    if(e.running_mate_id===112)refresh22();
+    cleanup();
+  }
+  screen.querySelector('button').onclick=confirmVP;
+  screen.querySelector('form').onsubmit=confirmVP;
+  observer.observe(document.body,{childList:true,subtree:true});
+  mount();
 }
 function defeat(n,lodge) {
   use(n,lodge?33530:33517);
